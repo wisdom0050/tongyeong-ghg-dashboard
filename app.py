@@ -57,7 +57,7 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-html_path = Path(__file__).parent / "tongyeong_ghg_dashboard_2026_Q3_interactive-v3.html"
+html_path = Path(__file__).parent / "tongyeong_ghg_dashboard_2026_Q3_interactive-v4_2.html"
 html_code = html_path.read_text(encoding="utf-8")
 
 components.html(html_code, height=1200, scrolling=True)
