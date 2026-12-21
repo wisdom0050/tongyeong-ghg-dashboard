@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>통영에코파워 온실가스 배출량 대시보드</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --primary: #0f4c5c;
+      --accent: #2a9d8f;
+      --warn: #e36414;
+      --bg: #f4f7f9;
+      --card: #ffffff;
+      --text: #1f2933;
+      --muted: #616e7c;
+      --border: #d9e2ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 20px;
+    }
+    .container { max-width: 1380px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 26px; color: var(--primary); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    button:hover { opacity: 0.9; }
+    .summary-box {
+      background: #e6f4f7;
+      border-left: 4px solid var(--primary);
+      padding: 12px 16px;
+      border-radius: 6px;
+      margin-bottom: 10px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .alert-box {
+      background: #fff4e5;
+      border-left: 4px solid var(--warn);
+      padding: 10px 16px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #8a3c00;
+    }
+    .tabs {
+      display: flex;
+      gap: 4px;
+      border-bottom: 2px solid var(--border);
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 10px 16px;
+      font-size: 14px;
+      color: var(--muted);
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+    }
+    .tab-btn.active {
+      color: var(--primary);
+      border-bottom-color: var(--primary);
+      font-weight: 700;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 22px; font-weight: 700; color: var(--text); }
+    .kpi-sub { font-size: 12px; color: var(--accent); margin-top: 4px; font-weight: 600; }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .chart-grid { grid-template-columns: 1fr; }
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: right;
+    }
+    th { background: #eef3f7; font-weight: 700; text-align: center; }
+    td.left { text-align: left; }
+    td.center { text-align: center; }
+    .controls {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    select, input[type="number"], input[type="text"] {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    .status-select {
+      padding: 4px 6px;
+      font-size: 12px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .status-완료 { background: #e6f4ea; color: #137333; border-color: #a8dab5; }
+    .status-미취합 { background: #fce8e6; color: #c5221f; border-color: #f6aea9; }
+    .status-실적없음, .status-실적\ 없음 { background: #f1f3f4; color: #5f6368; border-color: #dadce0; }
+    .status-검토중 { background: #fef7e0; color: #b06000; border-color: #fdd663; }
+    .progress-wrap {
+      background: #e2e8f0;
+      border-radius: 8px;
+      height: 16px;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--accent));
+      transition: width 0.3s ease;
+    }
+    .table-scroll { overflow-x: auto; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>통영에코파워 온실가스 배출량 대시보드</h1>
+    <div class="actions">
+      <button onclick="exportJson()">JSON 백업</button>
+      <button onclick="resetDefault()">기본값 복원</button>
+    </div>
+  </header>
+
+  <div class="summary-box" id="execSummary"></div>
+  <div class="alert-box" id="alertBanner"></div>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="tab1">종합 현황</button>
+    <button class="tab-btn" data-tab="tab2">설비별 배출량</button>
+    <button class="tab-btn" data-tab="tab3">전년 동월대비 (24·25·26)</button>
+    <button class="tab-btn" data-tab="tab4">배출권 가격·전망 (KRX)</button>
+    <button class="tab-btn" data-tab="tab5">부서별 취합 현황</button>
+  </div>
+
+  <!-- TAB 1 -->
+  <div class="tab-panel active" id="tab1">
+    <div class="kpi-grid" id="kpiGrid"></div>
+    <div class="card">
+      <div class="kpi-label" id="progLabel"></div>
+      <div class="progress-wrap"><div class="progress-bar" id="progBar"></div></div>
+      <div class="chart-grid">
+        <div id="chartMonthly" style="height:340px;"></div>
+        <div id="chartPie" style="height:340px;"></div>
+      </div>
+    </div>
+    <div class="card table-scroll">
+      <h3>월별 배출량 상세 (tCO₂eq)</h3>
+      <table id="monthlyTable"></table>
+    </div>
+    <div class="card table-scroll">
+      <h3>담당부서별 배출량 요약</h3>
+      <table id="deptTable"></table>
+    </div>
+  </div>
+
+  <!-- TAB 2 -->
+  <div class="tab-panel" id="tab2">
+    <div class="card">
+      <div class="controls">
+        <label>담당부서: <select id="facDeptFilter" onchange="renderFacilities()"></select></label>
+        <label>Scope:
+          <select id="facScopeFilter" onchange="renderFacilities()">
+            <option value="전체">전체</option>
+            <option value="Scope 1">Scope 1</option>
+            <option value="Scope 2">Scope 2</option>
+          </select>
+        </label>
+        <label>검색: <input type="text" id="facSearch" placeholder="설비명·연료명 검색" oninput="renderFacilities()" /></label>
+      </div>
+      <div class="table-scroll"><table id="facTable"></table></div>
+    </div>
+  </div>
+
+  <!-- TAB 3 -->
+  <div class="tab-panel" id="tab3">
+    <div class="kpi-grid" id="yoyKpi"></div>
+    <div class="card"><div id="chartYoy" style="height:360px;"></div></div>
+    <div class="card table-scroll"><table id="yoyTable"></table></div>
+  </div>
+
+  <!-- TAB 4 -->
+  <div class="tab-panel" id="tab4">
+    <div class="card">
+      <div class="controls">
+        <label>기준 종목:
+          <select id="selInst" onchange="onMarketSelect()">
+            <option value="KAU">KAU</option>
+            <option value="KOC">KOC</option>
+            <option value="KCU">KCU</option>
+          </select>
+        </label>
+        <label>이행연도(빈티지):
+          <select id="selVint" onchange="onMarketSelect()">
+            <option value="26">26</option>
+            <option value="27">27</option>
+            <option value="28">28</option>
+            <option value="29">29</option>
+            <option value="30">30</option>
+          </select>
+        </label>
+        <label>월별 전망 추세(%/월): <input type="number" id="growthInput" step="0.2" style="width:80px;" onchange="updateGrowth()" /></label>
+      </div>
+      <div class="kpi-grid" id="kauKpi"></div>
+      <div id="chartKau" style="height:360px;"></div>
+    </div>
+    <div class="card table-scroll">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+        <h3 style="margin:0;">종목 × 빈티지 최신 종가 매트릭스 (원/tCO₂eq)</h3>
+        <button class="primary" onclick="saveMatrixPrices()">최신 시세 수정 저장</button>
+      </div>
+      <table id="matrixTable"></table>
+    </div>
+  </div>
+
+  <!-- TAB 5 -->
+  <div class="tab-panel" id="tab5">
+    <div class="card">
+      <div class="controls" style="justify-content:space-between;">
+        <label>담당부서 필터: <select id="chkDeptFilter" onchange="renderChecklist()"></select></label>
+        <span style="font-size:12px; color:var(--muted);">* 셀의 상태를 변경하면 브라우저에 자동 저장되며 상단 미취합 건수도 즉시 갱신됩니다.</span>
+      </div>
+      <div class="table-scroll"><table id="chkTable"></table></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'tep_ghg_dashboard_state_v2';
+  const SEED = {"totalScope1": 1367231.48, "totalScope2": 4596.47, "totalEmissions": 1371827.95, "totalEnergy": 27291673.17, "months": ["1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월"], "monthlyGT11": [96095.77, 78656.03, 90593.34, 57398.32, 80564.2, 61611.65, 88455.34, 54416.64, 82409.13, 0.0, 0.0, 0.0], "monthlyGT12": [96929.18, 79507.84, 49659.93, 57123.72, 81470.68, 78228.39, 91451.15, 57811.63, 83882.69, 0.0, 0.0, 0.0], "monthlyOther": [620.99, 483.6, 885.1, 632.41, 445.81, 693.46, 386.88, 890.47, 508.45, 0.0, 0.0, 0.0], "emissions2024": [0.0, 0.0, 0.0, 0.0, 24434.97, 11488.91, 44431.45, 23804.91, 86373.01, 42993.96, 185470.74, 141800.16], "emissions2025": [169105.37, 128851.61, 193104.26, 153212.17, 171751.44, 158405.09, 187401.43, 198701.29, 160160.76, 126042.69, 144226.3, 155004.31], "note2024": "11~12월 2개월 평균 연환산\n(10월 29일 상업운전)", "facilities": [{"alloc": "BM", "type": "화력발전시설", "name": "#11 가스터빈", "dept": "발전운전팀", "fuel": "천연가스(LNG)", "scope": "Scope 1", "scope1": 690200.42, "scope2": 0.0, "total": 690200.42, "energy": 13734252.74}, {"alloc": "BM", "type": "화력발전시설", "name": "#12 가스터빈", "dept": "발전운전팀", "fuel": "천연가스(LNG)", "scope": "Scope 1", "scope1": 676065.21, "scope2": 0.0, "total": 676065.21, "energy": 13452977.12}, {"alloc": "GF", "type": "일반 보일러시설", "name": "보조 보일러", "dept": "발전운전팀", "fuel": "천연가스(LNG)", "scope": "Scope 1", "scope1": 44.49, "scope2": 0.0, "total": 44.49, "energy": 877.28}, {"alloc": "GF", "type": "사업장단위 전력사용시설", "name": "KOGAS 운영설비", "dept": "LNG운영파트", "fuel": "전기", "scope": "Scope 2", "scope1": 0.0, "scope2": 6.78, "total": 6.78, "energy": 141.62}, {"alloc": "GF", "type": "발전용 내연기관", "name": "비상발전기(1)", "dept": "발전운전팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.61, "scope2": 0.0, "total": 0.61, "energy": 8.81}, {"alloc": "GF", "type": "발전용 내연기관", "name": "비상발전기(2)", "dept": "LNG운영파트", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}, {"alloc": "GF", "type": "발전용 내연기관", "name": "소방펌프(1)", "dept": "발전운전팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}, {"alloc": "GF", "type": "발전용 내연기관", "name": "디젤펌프(2)", "dept": "LNG운영파트", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}, {"alloc": "GF", "type": "발전용 내연기관", "name": "디젤펌프(3)", "dept": "LNG운영파트", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}, {"alloc": "GF", "type": "기타 ", "name": "식당", "dept": "경영지원팀", "fuel": "프로판 ", "scope": "Scope 1", "scope1": 6.84, "scope2": 0.0, "total": 6.84, "energy": 117.89}, {"alloc": "GF", "type": "승합자동차", "name": "경유 차량(1)", "dept": "경영지원팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 1.2, "scope2": 0.0, "total": 1.2, "energy": 17.1}, {"alloc": "GF", "type": "승합자동차", "name": "경유 차량(2)", "dept": "경영지원팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.54, "scope2": 0.0, "total": 0.54, "energy": 7.69}, {"alloc": "GF", "type": "승합자동차", "name": "경유 차량(3)", "dept": "경영지원팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.55, "scope2": 0.0, "total": 0.55, "energy": 7.85}, {"alloc": "GF", "type": "승합자동차", "name": "경유 차량(4)", "dept": "경영지원팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 0.99, "scope2": 0.0, "total": 0.99, "energy": 14.11}, {"alloc": "GF", "type": "승합자동차", "name": "경유 차량(5)", "dept": "경영지원팀", "fuel": "가스/디젤 오일(경유)", "scope": "Scope 1", "scope1": 1.25, "scope2": 0.0, "total": 1.25, "energy": 17.81}, {"alloc": "GF", "type": "승용 자동차", "name": "휘발유 차량(2)", "dept": "경영지원팀", "fuel": "휘발유", "scope": "Scope 1", "scope1": 4.33, "scope2": 0.0, "total": 4.33, "energy": 64.38}, {"alloc": "GF", "type": "승용 자동차", "name": "휘발유 차량(3)", "dept": "경영기획팀", "fuel": "휘발유", "scope": "Scope 1", "scope1": 1.07, "scope2": 0.0, "total": 1.07, "energy": 0.0}, {"alloc": "GF", "type": "절연제 사용 시설", "name": "가스절연개폐기", "dept": "발전운전팀", "fuel": "육불화황(SF6)", "scope": "Scope 1", "scope1": 195.74, "scope2": 0.0, "total": 195.74, "energy": 0.0}, {"alloc": "GF", "type": "절연제 사용 시설", "name": "GMCB", "dept": "발전운전팀", "fuel": "육불화황(SF6)", "scope": "Scope 1", "scope1": 26.6, "scope2": 0.0, "total": 26.6, "energy": 0.0}, {"alloc": "GF", "type": "사업장단위 전력사용시설", "name": "수전전력", "dept": "발전운전팀", "fuel": "전기", "scope": "Scope 2", "scope1": 0.0, "scope2": 4589.7, "total": 4589.7, "energy": 95907.84}, {"alloc": "GF", "type": "일반 보일러시설", "name": "H2503A", "dept": "LNG운영파트", "fuel": "천연가스(LNG)", "scope": "Scope 1", "scope1": 200.66, "scope2": 0.0, "total": 200.66, "energy": 3956.94}, {"alloc": "GF", "type": "일반 보일러시설", "name": "H2503B", "dept": "LNG운영파트", "fuel": "천연가스(LNG)", "scope": "Scope 1", "scope1": 167.55, "scope2": 0.0, "total": 167.55, "energy": 3303.99}, {"alloc": "GF", "type": "기타 온실가스 사용", "name": "용접용 LPG", "dept": "발전운전팀", "fuel": "프로판 ", "scope": "Scope 1", "scope1": 0.3, "scope2": 0.0, "total": 0.3, "energy": 0.0}, {"alloc": "GF", "type": "기타 온실가스 배출", "name": "SCR", "dept": "HSE팀", "fuel": "요소수", "scope": "Scope 1", "scope1": 313.13, "scope2": 0.0, "total": 313.13, "energy": 0.0}, {"alloc": "GF", "type": "소화, 냉매 및 실험실 가스용 CO2 사용 시설", "name": "CO2 저장 시설", "dept": "HSE팀", "fuel": "이산화탄소(CO2)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}, {"alloc": "GF", "type": "가스저장소", "name": "발전기 치환용 CO2", "dept": "발전운전팀", "fuel": "이산화탄소(CO2)", "scope": "Scope 1", "scope1": 0.0, "scope2": 0.0, "total": 0.0, "energy": 0.0}], "checklist": [{"dept": "전력거래파트", "cat": "LNG", "data": "사용량", "target": "GT,AUX", "sheet": "공급내역서(GT 및 AUX)", "doc": "LNG 공급량 정산내역서, Monthly Report(Main,AUX)", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "전력거래파트", "cat": "LNG", "data": "조성값", "target": "GT,AUX", "sheet": "-", "doc": "Monthly GC(Main,AUX)", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "LNG", "data": "사용량", "target": "H2503A", "sheet": "가스히터", "doc": "월별 LOG Sheet", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "LNG", "data": "사용량", "target": "H2503B", "sheet": "가스히터", "doc": "월별 LOG Sheet", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "LNG", "data": "순시값", "target": "GT", "sheet": "-", "doc": "월별 순시값 파일", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "전력거래파트", "cat": "전력", "data": "판매량", "target": "CC", "sheet": "전력판매량", "doc": "전력거래실적 확인서", "q1": "미취합", "q2": "미취합", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "전력", "data": "사용량", "target": "KOGAS 운영설비", "sheet": "KOGAS 운영설비", "doc": "TEP 유틸리티 정산 내역서", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "전력", "data": "사용량", "target": "수전전력", "sheet": "수전전력", "doc": "한전 전기요금 청구서", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "발전용 내연기관", "data": "구매량", "target": "비상발전기(1,600kW)", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "발전용 내연기관", "data": "구매량", "target": "비상발전기(800kW)", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "발전용 내연기관", "data": "구매량", "target": "소방펌프(149kW)", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "발전용 내연기관", "data": "구매량", "target": "디젤펌프(342kW)", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}, {"dept": "LNG운영파트", "cat": "발전용 내연기관", "data": "구매량", "target": "디젤펌프(2,180kW)", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}, {"dept": "경영지원팀", "cat": "차량", "data": "마일리지", "target": "법인차량", "sheet": "차량", "doc": "차량별 운행일지", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "경영지원팀", "cat": "LPG", "data": "구매량", "target": "식당", "sheet": "배출량", "doc": "구매영수증", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "LPG", "data": "구매량", "target": "용접용", "sheet": "배출량", "doc": "구매영수증", "q1": "완료", "q2": "실적없음", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "SF6", "data": "충진량", "target": "GIS", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적없음", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "SF6", "data": "충진량", "target": "GMCB", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적없음", "q3": "미취합"}, {"dept": "HSE팀", "cat": "요소수", "data": "구매량", "target": "SCR", "sheet": "배출량", "doc": "요소수 구입내역", "q1": "완료", "q2": "완료", "q3": "미취합"}, {"dept": "발전운영팀", "cat": "CO2", "data": "구매량", "target": "발전기 치환용", "sheet": "배출량", "doc": "구매영수증", "q1": "완료", "q2": "실적없음", "q3": "미취합"}, {"dept": "HSE팀", "cat": "CO2", "data": "구매량", "target": "CO2 저장시설", "sheet": "배출량", "doc": "구매영수증", "q1": "실적 없음", "q2": "실적 없음", "q3": "미취합"}], "config": {"targetAnnual": 2158138, "priceKrw": 29450, "growthPct": 1.8, "activeInstrument": "KAU", "activeVintage": "26"}, "kauPrices": [{"date": "2025-08-01", "close_price": 8800}, {"date": "2025-10-01", "close_price": 10200}, {"date": "2025-12-01", "close_price": 12500}, {"date": "2026-02-01", "close_price": 15000}, {"date": "2026-04-01", "close_price": 18500}, {"date": "2026-06-01", "close_price": 23000}, {"date": "2026-08-01", "close_price": 29450}, {"date": "2026-10-08", "close_price": 30450}, {"date": "2026-11-29", "close_price": 29400}, {"date": "2026-12-18", "close_price": 29450}], "kauSeries": [{"date": "2025-08-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 8800.0}, {"date": "2025-08-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 9250.0}, {"date": "2025-08-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 9700.0}, {"date": "2025-08-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 10150.0}, {"date": "2025-08-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 10600.0}, {"date": "2025-08-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 7600.0}, {"date": "2025-08-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 8050.0}, {"date": "2025-08-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 8500.0}, {"date": "2025-08-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 8950.0}, {"date": "2025-08-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 9400.0}, {"date": "2025-08-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 8200.0}, {"date": "2025-08-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 8650.0}, {"date": "2025-08-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 9100.0}, {"date": "2025-08-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 9550.0}, {"date": "2025-08-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 10000.0}, {"date": "2025-10-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 10200.0}, {"date": "2025-10-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 10650.0}, {"date": "2025-10-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 11100.0}, {"date": "2025-10-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 11550.0}, {"date": "2025-10-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 12000.0}, {"date": "2025-10-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 9000.0}, {"date": "2025-10-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 9450.0}, {"date": "2025-10-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 9900.0}, {"date": "2025-10-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 10350.0}, {"date": "2025-10-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 10800.0}, {"date": "2025-10-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 9600.0}, {"date": "2025-10-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 10050.0}, {"date": "2025-10-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 10500.0}, {"date": "2025-10-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 10950.0}, {"date": "2025-10-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 11400.0}, {"date": "2025-12-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 12500.0}, {"date": "2025-12-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 12950.0}, {"date": "2025-12-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 13400.0}, {"date": "2025-12-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 13850.0}, {"date": "2025-12-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 14300.0}, {"date": "2025-12-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 11300.0}, {"date": "2025-12-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 11750.0}, {"date": "2025-12-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 12200.0}, {"date": "2025-12-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 12650.0}, {"date": "2025-12-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 13100.0}, {"date": "2025-12-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 11900.0}, {"date": "2025-12-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 12350.0}, {"date": "2025-12-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 12800.0}, {"date": "2025-12-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 13250.0}, {"date": "2025-12-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 13700.0}, {"date": "2026-02-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 15000.0}, {"date": "2026-02-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 15450.0}, {"date": "2026-02-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 15900.0}, {"date": "2026-02-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 16350.0}, {"date": "2026-02-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 16800.0}, {"date": "2026-02-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 13800.0}, {"date": "2026-02-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 14250.0}, {"date": "2026-02-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 14700.0}, {"date": "2026-02-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 15150.0}, {"date": "2026-02-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 15600.0}, {"date": "2026-02-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 14400.0}, {"date": "2026-02-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 14850.0}, {"date": "2026-02-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 15300.0}, {"date": "2026-02-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 15750.0}, {"date": "2026-02-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 16200.0}, {"date": "2026-04-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 18500.0}, {"date": "2026-04-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 18950.0}, {"date": "2026-04-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 19400.0}, {"date": "2026-04-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 19850.0}, {"date": "2026-04-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 20300.0}, {"date": "2026-04-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 17300.0}, {"date": "2026-04-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 17750.0}, {"date": "2026-04-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 18200.0}, {"date": "2026-04-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 18650.0}, {"date": "2026-04-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 19100.0}, {"date": "2026-04-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 17900.0}, {"date": "2026-04-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 18350.0}, {"date": "2026-04-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 18800.0}, {"date": "2026-04-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 19250.0}, {"date": "2026-04-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 19700.0}, {"date": "2026-06-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 23000.0}, {"date": "2026-06-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 23450.0}, {"date": "2026-06-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 23900.0}, {"date": "2026-06-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 24350.0}, {"date": "2026-06-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 24800.0}, {"date": "2026-06-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 21800.0}, {"date": "2026-06-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 22250.0}, {"date": "2026-06-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 22700.0}, {"date": "2026-06-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 23150.0}, {"date": "2026-06-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 23600.0}, {"date": "2026-06-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 22400.0}, {"date": "2026-06-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 22850.0}, {"date": "2026-06-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 23300.0}, {"date": "2026-06-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 23750.0}, {"date": "2026-06-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 24200.0}, {"date": "2026-08-01", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 29450.0}, {"date": "2026-08-01", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 29900.0}, {"date": "2026-08-01", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 30350.0}, {"date": "2026-08-01", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 30800.0}, {"date": "2026-08-01", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 31250.0}, {"date": "2026-08-01", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 28250.0}, {"date": "2026-08-01", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 28700.0}, {"date": "2026-08-01", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 29150.0}, {"date": "2026-08-01", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 29600.0}, {"date": "2026-08-01", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 30050.0}, {"date": "2026-08-01", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 28850.0}, {"date": "2026-08-01", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 29300.0}, {"date": "2026-08-01", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 29750.0}, {"date": "2026-08-01", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 30200.0}, {"date": "2026-08-01", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 30650.0}, {"date": "2026-10-08", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 30450.0}, {"date": "2026-10-08", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 30900.0}, {"date": "2026-10-08", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 31350.0}, {"date": "2026-10-08", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 31800.0}, {"date": "2026-10-08", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 32250.0}, {"date": "2026-10-08", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 29250.0}, {"date": "2026-10-08", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 29700.0}, {"date": "2026-10-08", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 30150.0}, {"date": "2026-10-08", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 30600.0}, {"date": "2026-10-08", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 31050.0}, {"date": "2026-10-08", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 29850.0}, {"date": "2026-10-08", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 30300.0}, {"date": "2026-10-08", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 30750.0}, {"date": "2026-10-08", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 31200.0}, {"date": "2026-10-08", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 31650.0}, {"date": "2026-11-29", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 29400.0}, {"date": "2026-11-29", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 29850.0}, {"date": "2026-11-29", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 30300.0}, {"date": "2026-11-29", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 30750.0}, {"date": "2026-11-29", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 31200.0}, {"date": "2026-11-29", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 28200.0}, {"date": "2026-11-29", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 28650.0}, {"date": "2026-11-29", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 29100.0}, {"date": "2026-11-29", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 29550.0}, {"date": "2026-11-29", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 30000.0}, {"date": "2026-11-29", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 28800.0}, {"date": "2026-11-29", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 29250.0}, {"date": "2026-11-29", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 29700.0}, {"date": "2026-11-29", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 30150.0}, {"date": "2026-11-29", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 30600.0}, {"date": "2026-12-18", "instrument": "KAU", "vintage": "26", "symbol": "KAU26", "close_price": 29450.0}, {"date": "2026-12-18", "instrument": "KAU", "vintage": "27", "symbol": "KAU27", "close_price": 29900.0}, {"date": "2026-12-18", "instrument": "KAU", "vintage": "28", "symbol": "KAU28", "close_price": 30350.0}, {"date": "2026-12-18", "instrument": "KAU", "vintage": "29", "symbol": "KAU29", "close_price": 30800.0}, {"date": "2026-12-18", "instrument": "KAU", "vintage": "30", "symbol": "KAU30", "close_price": 31250.0}, {"date": "2026-12-18", "instrument": "KOC", "vintage": "26", "symbol": "KOC26", "close_price": 28250.0}, {"date": "2026-12-18", "instrument": "KOC", "vintage": "27", "symbol": "KOC27", "close_price": 28700.0}, {"date": "2026-12-18", "instrument": "KOC", "vintage": "28", "symbol": "KOC28", "close_price": 29150.0}, {"date": "2026-12-18", "instrument": "KOC", "vintage": "29", "symbol": "KOC29", "close_price": 29600.0}, {"date": "2026-12-18", "instrument": "KOC", "vintage": "30", "symbol": "KOC30", "close_price": 30050.0}, {"date": "2026-12-18", "instrument": "KCU", "vintage": "26", "symbol": "KCU26", "close_price": 28850.0}, {"date": "2026-12-18", "instrument": "KCU", "vintage": "27", "symbol": "KCU27", "close_price": 29300.0}, {"date": "2026-12-18", "instrument": "KCU", "vintage": "28", "symbol": "KCU28", "close_price": 29750.0}, {"date": "2026-12-18", "instrument": "KCU", "vintage": "29", "symbol": "KCU29", "close_price": 30200.0}, {"date": "2026-12-18", "instrument": "KCU", "vintage": "30", "symbol": "KCU30", "close_price": 30650.0}]};
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return Object.assign({}, structuredClone(SEED), parsed, {
+          config: Object.assign({}, SEED.config, parsed.config || {})
+        });
+      }
+    } catch (e) {}
+    return structuredClone(SEED);
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  }
+
+  function resetDefault() {
+    if (confirm('수정 내역을 초기화하고 기본값으로 복원할까요?')) {
+      localStorage.removeItem(STORAGE_KEY);
+      state = structuredClone(SEED);
+      initAll();
+    }
+  }
+
+  function exportJson() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'tongyeong_ghg_state_backup.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function fmtNum(v, d = 2) {
+    return Number(v || 0).toLocaleString('ko-KR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  }
+  function fmtPct(cur, prev) {
+    if (!prev || prev <= 0) return '-';
+    const p = ((cur - prev) / prev) * 100;
+    return (p >= 0 ? '+' : '') + p.toFixed(2) + '%';
+  }
+
+  // Tabs
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+      if (btn.dataset.tab === 'tab3') renderYoy();
+      if (btn.dataset.tab === 'tab4') renderKau();
+    });
+  });
+
+  function getTotals() {
+    const gt11 = state.monthlyGT11.map(Number);
+    const gt12 = state.monthlyGT12.map(Number);
+    const other = state.monthlyOther.map(Number);
+    const mTotals = gt11.map((v, i) => v + gt12[i] + other[i]);
+    const total26 = mTotals.reduce((a, b) => a + b, 0);
+    const ytd9_26 = mTotals.slice(0, 9).reduce((a, b) => a + b, 0);
+    const ytd9_25 = state.emissions2025.slice(0, 9).reduce((a, b) => a + Number(b), 0);
+    const missCount = state.checklist.filter(c => String(c.q3 || '').includes('미취합')).length;
+    return { gt11, gt12, other, mTotals, total26, ytd9_26, ytd9_25, missCount };
+  }
+
+  function renderHeaderSummary() {
+    const { total26, ytd9_26, ytd9_25, missCount } = getTotals();
+    const target = Number(state.config.targetAnnual || 2158138);
+    const price = Number(state.config.priceKrw || 29450);
+    const prog = Math.min(100, (total26 / Math.max(target, 1)) * 100);
+    const costEok = (total26 * price) / 1e8;
+    const sym = (state.config.activeInstrument || 'KAU') + (state.config.activeVintage || '26');
+
+    document.getElementById('execSummary').innerHTML =
+      `<strong>EXECUTIVE SUMMARY</strong><br/>` +
+      `① <strong>배출 진척:</strong> 2026년 누적 ${fmtNum(total26)} tCO₂eq (목표 대비 ${prog.toFixed(1)}%, 25년 1~9월 대비 ${fmtPct(ytd9_26, ytd9_25)})<br/>` +
+      `② <strong>비용 민감도:</strong> 기준종목(${sym}) 단가 ${fmtNum(price, 0)}원 적용 시 약 ${costEok.toFixed(1)} 억원 규모<br/>` +
+      `③ <strong>리스크 관리:</strong> 3분기 미취합 ${missCount}건 및 정산서/계측기 정합성 점검 필요`;
+
+    document.getElementById('alertBanner').textContent =
+      `⚠️ 3분기 미취합 항목 ${missCount}건 · '부서별 취합 현황' 탭에서 바로 수정하고 저장할 수 있습니다.`;
+  }
+
+  function renderTab1() {
+    const { gt11, gt12, other, mTotals, total26 } = getTotals();
+    const target = Number(state.config.targetAnnual || 2158138);
+    const price = Number(state.config.priceKrw || 29450);
+    const prog = Math.min(100, (total26 / Math.max(target, 1)) * 100);
+    const costEok = (total26 * price) / 1e8;
+
+    document.getElementById('kpiGrid').innerHTML = `
+      <div class="card"><div class="kpi-label">총 배출량 (Scope 1 + 2)</div><div class="kpi-value">${fmtNum(total26)}</div><div class="kpi-sub">tCO₂eq</div></div>
+      <div class="card"><div class="kpi-label">Scope 1 (직접배출)</div><div class="kpi-value">${fmtNum(state.totalScope1)}</div><div class="kpi-sub">${(state.totalScope1/Math.max(total26,1)*100).toFixed(2)}%</div></div>
+      <div class="card"><div class="kpi-label">Scope 2 (간접배출·전력)</div><div class="kpi-value">${fmtNum(state.totalScope2)}</div><div class="kpi-sub">${(state.totalScope2/Math.max(total26,1)*100).toFixed(2)}%</div></div>
+      <div class="card"><div class="kpi-label">환산 배출권 비용 (단순)</div><div class="kpi-value">${costEok.toFixed(1)} 억원</div><div class="kpi-sub">@${fmtNum(price, 0)}원/t</div></div>
+    `;
+    document.getElementById('progLabel').textContent = `연간 목표 대비 진척률: ${prog.toFixed(1)}% (${fmtNum(total26)} / ${fmtNum(target, 0)} tCO₂eq)`;
+    document.getElementById('progBar').style.width = `${prog}%`;
+
+    Plotly.newPlot('chartMonthly', [
+      { name: '#11 가스터빈', x: state.months, y: gt11, type: 'bar', marker: { color: '#0f4c5c' } },
+      { name: '#12 가스터빈', x: state.months, y: gt12, type: 'bar', marker: { color: '#2a9d8f' } },
+      { name: '기타 설비', x: state.months, y: other, type: 'bar', marker: { color: '#e36414' } }
+    ], { barmode: 'stack', margin: { l: 50, r: 20, t: 20, b: 40 } }, { responsive: true });
+
+    const gt11Sum = state.facilities.filter(f => f.name === '#11 가스터빈').reduce((a, b) => a + b.total, 0);
+    const gt12Sum = state.facilities.filter(f => f.name === '#12 가스터빈').reduce((a, b) => a + b.total, 0);
+    const otherSum = Math.max(0, state.totalEmissions - gt11Sum - gt12Sum);
+    Plotly.newPlot('chartPie', [{
+      labels: ['#11 GT', '#12 GT', '기타'],
+      values: [gt11Sum, gt12Sum, otherSum],
+      type: 'pie',
+      hole: 0.55,
+      marker: { colors: ['#0f4c5c', '#2a9d8f', '#e36414'] }
+    }], { margin: { l: 20, r: 20, t: 20, b: 20 } }, { responsive: true });
+
+    let mtHtml = `<tr><th>구분</th>${state.months.map(m => `<th>${m}</th>`).join('')}<th>누계</th></tr>`;
+    const rows = [
+      ['#11 가스터빈', gt11],
+      ['#12 가스터빈', gt12],
+      ['기타 설비', other],
+      ['월별 합계', mTotals]
+    ];
+    rows.forEach(([label, arr]) => {
+      const s = arr.reduce((a, b) => a + b, 0);
+      mtHtml += `<tr><td class="left"><strong>${label}</strong></td>${arr.map(v => `<td>${fmtNum(v)}</td>`).join('')}<td><strong>${fmtNum(s)}</strong></td></tr>`;
+    });
+    document.getElementById('monthlyTable').innerHTML = mtHtml;
+
+    const deptMap = {};
+    state.facilities.forEach(f => {
+      if (!deptMap[f.dept]) deptMap[f.dept] = { s1: 0, s2: 0, tot: 0, eng: 0 };
+      deptMap[f.dept].s1 += f.scope1;
+      deptMap[f.dept].s2 += f.scope2;
+      deptMap[f.dept].tot += f.total;
+      deptMap[f.dept].eng += f.energy;
+    });
+    let dtHtml = `<tr><th>담당부서</th><th>Scope 1</th><th>Scope 2</th><th>합계 (tCO₂eq)</th><th>비중 (%)</th><th>에너지 (TJ)</th></tr>`;
+    Object.entries(deptMap).sort((a, b) => b[1].tot - a[1].tot).forEach(([dept, v]) => {
+      dtHtml += `<tr><td class="left"><strong>${dept}</strong></td><td>${fmtNum(v.s1)}</td><td>${fmtNum(v.s2)}</td><td>${fmtNum(v.tot)}</td><td>${(v.tot/Math.max(state.totalEmissions,1)*100).toFixed(2)}%</td><td>${fmtNum(v.eng)}</td></tr>`;
+    });
+    document.getElementById('deptTable').innerHTML = dtHtml;
+  }
+
+  function renderFacilities() {
+    const dFilter = document.getElementById('facDeptFilter').value;
+    const sFilter = document.getElementById('facScopeFilter').value;
+    const q = document.getElementById('facSearch').value.trim().toLowerCase();
+    const list = state.facilities.filter(f => {
+      if (dFilter !== '전체' && f.dept !== dFilter) return false;
+      if (sFilter !== '전체' && f.scope !== sFilter) return false;
+      if (q && !`${f.name} ${f.type} ${f.fuel}`.toLowerCase().includes(q)) return false;
+      return true;
+    }).sort((a, b) => b.total - a.total);
+
+    let html = `<tr><th>담당부서</th><th>설비명</th><th>유형</th><th>연료</th><th>Scope</th><th>할당</th><th>합계 (tCO₂eq)</th></tr>`;
+    list.forEach(f => {
+      html += `<tr><td class="left">${f.dept}</td><td class="left"><strong>${f.name}</strong></td><td class="left">${f.type}</td><td class="left">${f.fuel}</td><td class="center">${f.scope}</td><td class="center">${f.alloc}</td><td>${fmtNum(f.total)}</td></tr>`;
+    });
+    document.getElementById('facTable').innerHTML = html;
+  }
+
+  function renderYoy() {
+    const { mTotals, ytd9_26, ytd9_25 } = getTotals();
+    const y24 = state.emissions2024.map(Number);
+    const y25 = state.emissions2025.map(Number);
+    const y24Full = y24.reduce((a, b) => a + b, 0);
+    const y25Full = y25.reduce((a, b) => a + b, 0);
+
+    document.getElementById('yoyKpi').innerHTML = `
+      <div class="card"><div class="kpi-label">2026년 1~9월 누계</div><div class="kpi-value">${fmtNum(ytd9_26)}</div></div>
+      <div class="card"><div class="kpi-label">2025년 1~9월 누계</div><div class="kpi-value">${fmtNum(ytd9_25)}</div><div class="kpi-sub">${fmtPct(ytd9_26, ytd9_25)}</div></div>
+      <div class="card"><div class="kpi-label">2025년 연간 합계</div><div class="kpi-value">${fmtNum(y25Full)}</div><div class="kpi-sub">${fmtPct(y25Full, y24Full)}</div></div>
+      <div class="card"><div class="kpi-label">2024년 연간 합계</div><div class="kpi-value">${fmtNum(y24Full)}</div><div class="kpi-sub">상업운전 이후 반영</div></div>
+    `;
+
+    Plotly.newPlot('chartYoy', [
+      { name: '2024년', x: state.months, y: y24, mode: 'lines+markers' },
+      { name: '2025년', x: state.months, y: y25, mode: 'lines+markers' },
+      { name: '2026년 (1~9월)', x: state.months, y: mTotals.map((v, i) => i < 9 ? v : null), mode: 'lines+markers', line: { width: 3 } }
+    ], { margin: { l: 50, r: 20, t: 20, b: 40 } }, { responsive: true });
+
+    let html = `<tr><th>구분</th>${state.months.map(m => `<th>${m}</th>`).join('')}<th>합계</th></tr>`;
+    html += `<tr><td class="left">2024년</td>${y24.map(v => `<td>${fmtNum(v)}</td>`).join('')}<td>${fmtNum(y24Full)}</td></tr>`;
+    html += `<tr><td class="left">2025년</td>${y25.map(v => `<td>${fmtNum(v)}</td>`).join('')}<td>${fmtNum(y25Full)}</td></tr>`;
+    html += `<tr><td class="left">2026년 (1~9월)</td>${mTotals.map((v, i) => `<td>${i < 9 ? fmtNum(v) : '-'}</td>`).join('')}<td>${fmtNum(ytd9_26)}</td></tr>`;
+    document.getElementById('yoyTable').innerHTML = html;
+  }
+
+  function onMarketSelect() {
+    state.config.activeInstrument = document.getElementById('selInst').value;
+    state.config.activeVintage = document.getElementById('selVint').value;
+    const latest = getLatestPriceRow(state.config.activeInstrument, state.config.activeVintage);
+    if (latest) state.config.priceKrw = latest.close_price;
+    saveState();
+    renderHeaderSummary();
+    renderTab1();
+    renderKau();
+  }
+
+  function updateGrowth() {
+    state.config.growthPct = Number(document.getElementById('growthInput').value || 1.8);
+    saveState();
+    renderKau();
+  }
+
+  function getLatestDate() {
+    return state.kauSeries.reduce((max, r) => r.date > max ? r.date : max, '');
+  }
+
+  function getLatestPriceRow(inst, vint) {
+    const rows = state.kauSeries.filter(r => r.instrument === inst && r.vintage === vint).sort((a, b) => a.date.localeCompare(b.date));
+    return rows.length ? rows[rows.length - 1] : null;
+  }
+
+  function renderKau() {
+    const { ytd9_26 } = getTotals();
+    const inst = state.config.activeInstrument || 'KAU';
+    const vint = state.config.activeVintage || '26';
+    document.getElementById('selInst').value = inst;
+    document.getElementById('selVint').value = vint;
+    document.getElementById('growthInput').value = state.config.growthPct || 1.8;
+
+    const subRows = state.kauSeries.filter(r => r.instrument === inst && r.vintage === vint).sort((a, b) => a.date.localeCompare(b.date));
+    const latest = subRows[subRows.length - 1];
+    const latestP = latest ? Number(latest.close_price) : Number(state.config.priceKrw || 29450);
+    const g = Number(state.config.growthPct || 1.8) / 100;
+    const fcLabels = ['+2M', '+4M', '+6M', '+8M', '+10M', '+12M'];
+    const baseFc = fcLabels.map((_, k) => Math.round(latestP * Math.pow(1 + g, k + 1)));
+    const bullFc = fcLabels.map((_, k) => Math.min(45000, Math.round(latestP * Math.pow(1 + g * 2.1, k + 1))));
+    const bearFc = fcLabels.map((_, k) => Math.max(15000, Math.round(latestP * Math.pow(1 - g * 0.7, k + 1))));
+
+    document.getElementById('kauKpi').innerHTML = `
+      <div class="card"><div class="kpi-label">최근 ${inst}${vint} 기준가</div><div class="kpi-value">${fmtNum(latestP, 0)}원</div><div class="kpi-sub">기준일: ${latest ? latest.date : '-'}</div></div>
+      <div class="card"><div class="kpi-label">6개월 후 기준 전망</div><div class="kpi-value">${fmtNum(baseFc[2], 0)}원</div><div class="kpi-sub">시나리오 밴드 기준</div></div>
+      <div class="card"><div class="kpi-label">누계 환산 정산비용</div><div class="kpi-value">${((ytd9_26 * latestP)/1e8).toFixed(1)} 억원</div><div class="kpi-sub">1~9월 배출량 기준</div></div>
+      <div class="card"><div class="kpi-label">강세(+상한) 민감도</div><div class="kpi-value">${((ytd9_26 * 45000)/1e8).toFixed(1)} 억원</div><div class="kpi-sub">45,000원/t 가정</div></div>
+    `;
+
+    const traces = ['26', '27', '28', '29', '30'].map(v => {
+      const rows = state.kauSeries.filter(r => r.instrument === inst && r.vintage === v).sort((a, b) => a.date.localeCompare(b.date));
+      return { name: `${inst}${v}`, x: rows.map(r => r.date), y: rows.map(r => r.close_price), mode: 'lines+markers' };
+    });
+    if (latest) {
+      traces.push({ name: `${inst}${vint} 전망(기준)`, x: [latest.date, ...fcLabels], y: [latestP, ...baseFc], mode: 'lines', line: { dash: 'dash', color: '#2e7d32' } });
+      traces.push({ name: `${inst}${vint} 전망(강세)`, x: [latest.date, ...fcLabels], y: [latestP, ...bullFc], mode: 'lines', line: { dash: 'dot', color: '#c62828' } });
+      traces.push({ name: `${inst}${vint} 전망(약세)`, x: [latest.date, ...fcLabels], y: [latestP, ...bearFc], mode: 'lines', line: { dash: 'dashdot', color: '#6a1b9a' } });
+    }
+    Plotly.newPlot('chartKau', traces, { margin: { l: 55, r: 20, t: 20, b: 40 } }, { responsive: true });
+
+    const latestDate = getLatestDate();
+    const insts = ['KAU', 'KOC', 'KCU'];
+    const vints = ['26', '27', '28', '29', '30'];
+    let mHtml = `<tr><th>종목 \ 빈티지 (${latestDate})</th>${vints.map(v => `<th>${v}년</th>`).join('')}</tr>`;
+    insts.forEach(i => {
+      mHtml += `<tr><td class="center"><strong>${i}</strong></td>`;
+      vints.forEach(v => {
+        const row = state.kauSeries.find(r => r.date === latestDate && r.instrument === i && r.vintage === v);
+        const val = row ? row.close_price : 0;
+        mHtml += `<td><input type="number" step="50" style="width:95px; text-align:right;" data-inst="${i}" data-vint="${v}" value="${val}" /></td>`;
+      });
+      mHtml += `</tr>`;
+    });
+    document.getElementById('matrixTable').innerHTML = mHtml;
+  }
+
+  function saveMatrixPrices() {
+    const latestDate = getLatestDate();
+    document.querySelectorAll('#matrixTable input[type="number"]').forEach(inp => {
+      const i = inp.dataset.inst;
+      const v = inp.dataset.vint;
+      const p = Number(inp.value || 0);
+      const row = state.kauSeries.find(r => r.date === latestDate && r.instrument === i && r.vintage === v);
+      if (row && p > 0) row.close_price = p;
+    });
+    const activeRow = getLatestPriceRow(state.config.activeInstrument || 'KAU', state.config.activeVintage || '26');
+    if (activeRow) state.config.priceKrw = activeRow.close_price;
+    saveState();
+    renderHeaderSummary();
+    renderTab1();
+    renderKau();
+    alert('종목·빈티지별 최신 시세가 저장되었습니다.');
+  }
+
+  function renderChecklist() {
+    const filter = document.getElementById('chkDeptFilter').value;
+    const opts = ['완료', '미취합', '실적 없음', '실적없음', '검토중'];
+    let html = `<tr><th>담당부서</th><th>구분</th><th>항목</th><th>대상</th><th>작성 Sheet</th><th>증빙자료</th><th>1분기</th><th>2분기</th><th>3분기</th></tr>`;
+    state.checklist.forEach((c, idx) => {
+      if (filter !== '전체' && c.dept !== filter) return;
+      const makeSel = (q) => `<select class="status-select status-${c[q]}" onchange="updateCheckStatus(${idx}, '${q}', this.value, this)">` +
+        opts.map(o => `<option value="${o}" ${c[q] === o ? 'selected' : ''}>${o}</option>`).join('') + `</select>`;
+      html += `<tr>
+        <td class="left"><strong>${c.dept}</strong></td>
+        <td class="left">${c.cat}</td>
+        <td class="left">${c.data}</td>
+        <td class="left">${c.target}</td>
+        <td class="left">${c.sheet}</td>
+        <td class="left">${c.doc}</td>
+        <td class="center">${makeSel('q1')}</td>
+        <td class="center">${makeSel('q2')}</td>
+        <td class="center">${makeSel('q3')}</td>
+      </tr>`;
+    });
+    document.getElementById('chkTable').innerHTML = html;
+  }
+
+  function updateCheckStatus(idx, q, val, el) {
+    state.checklist[idx][q] = val;
+    el.className = `status-select status-${val}`;
+    saveState();
+    renderHeaderSummary();
+  }
+
+  function initFilters() {
+    const fDepts = ['전체', ...new Set(state.facilities.map(f => f.dept))].sort();
+    document.getElementById('facDeptFilter').innerHTML = fDepts.map(d => `<option value="${d}">${d}</option>`).join('');
+    const cDepts = ['전체', ...new Set(state.checklist.map(c => c.dept))].sort();
+    document.getElementById('chkDeptFilter').innerHTML = cDepts.map(d => `<option value="${d}">${d}</option>`).join('');
+  }
+
+  function initAll() {
+    initFilters();
+    renderHeaderSummary();
+    renderTab1();
+    renderFacilities();
+    renderYoy();
+    renderKau();
+    renderChecklist();
+  }
+
+  initAll();
+</script>
+</body>
+</html>
